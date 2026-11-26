@@ -1,0 +1,9 @@
+{
+  "name": "neeraj-ai-backend",
+  "version": "1.0.0",
+  "description": "NEERAJ AI chatbot backend",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  }
+}
