@@ -11,7 +11,7 @@ const server = http.createServer((req, res) => {
     return res.end();
   }
 
-  if (req.url === "/") {
+  if (req.url.split("?")[0] === "/") {
     return res.end(JSON.stringify({
       name: "NEERAJ AI",
       status: "online",
