@@ -23,10 +23,13 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === "/chat" && req.method === "POST") {
-        if (!process.env.OPENAI_API_KEY) {
+
+        const apiKey = process.env.GEMINI_API_KEY;
+
+        if (!apiKey) {
             res.writeHead(500);
             return res.end(JSON.stringify({
-                error: "API key is not configured."
+                error: "Gemini API key is missing."
             }));
         }
 
@@ -34,6 +37,7 @@ const server = http.createServer(async (req, res) => {
 
         req.on("data", chunk => {
             body += chunk;
+
             if (body.length > 10000) {
                 req.destroy();
             }
@@ -44,7 +48,10 @@ const server = http.createServer(async (req, res) => {
                 const data = JSON.parse(body);
                 const message = data.message;
 
-                if (typeof message !== "string" || !message.trim()) {
+                if (
+                    typeof message !== "string" ||
+                    !message.trim()
+                ) {
                     res.writeHead(400);
                     return res.end(JSON.stringify({
                         error: "Please enter a message."
@@ -52,17 +59,29 @@ const server = http.createServer(async (req, res) => {
                 }
 
                 const response = await fetch(
-                    "https://api.openai.com/v1/responses",
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
                     {
                         method: "POST",
                         headers: {
                             "Content-Type": "application/json",
-                            "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`
+                            "x-goog-api-key": apiKey
                         },
                         body: JSON.stringify({
-                            model: "gpt-4.1-mini",
-                            instructions: "You are NEERAJ AI, a helpful assistant. Answer clearly and politely. Use Hindi or Hinglish when the user does.",
-                            input: message.trim().slice(0, 3000)
+                            systemInstruction: {
+                                parts: [{
+                                    text: "You are NEERAJ AI, created by Neeraj. You are a helpful, intelligent and friendly AI assistant. Give natural, useful and accurate answers. Use Hindi or Hinglish when the user uses it. Avoid repeating the same fixed answer. Explain questions clearly."
+                                }]
+                            },
+                            contents: [{
+                                role: "user",
+                                parts: [{
+                                    text: message.trim().slice(0, 3000)
+                                }]
+                            }],
+                            generationConfig: {
+                                temperature: 0.8,
+                                maxOutputTokens: 1000
+                            }
                         })
                     }
                 );
@@ -70,18 +89,16 @@ const server = http.createServer(async (req, res) => {
                 const result = await response.json();
 
                 if (!response.ok) {
-                    console.error("OpenAI API error:", result);
+                    console.error("Gemini API error:", result);
+
                     res.writeHead(502);
                     return res.end(JSON.stringify({
-                        error: "AI service error. Please try again."
+                        error: "Gemini service error. Please try again."
                     }));
                 }
 
-                const reply = (result.output || [])
-                    .filter(item => item.type === "message")
-                    .flatMap(item => item.content || [])
-                    .filter(item => item.type === "output_text")
-                    .map(item => item.text)
+                const reply = result.candidates?.[0]?.content?.parts
+                    ?.map(part => part.text || "")
                     .join("\n");
 
                 res.end(JSON.stringify({
@@ -89,7 +106,8 @@ const server = http.createServer(async (req, res) => {
                 }));
 
             } catch (error) {
-                console.error(error);
+                console.error("Server error:", error);
+
                 res.writeHead(500);
                 res.end(JSON.stringify({
                     error: "Server error. Please try again."
@@ -101,7 +119,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     res.writeHead(404);
-    res.end(JSON.stringify({ error: "Not found" }));
+    res.end(JSON.stringify({
+        error: "Not found"
+    }));
 });
 
 const PORT = process.env.PORT || 3000;
