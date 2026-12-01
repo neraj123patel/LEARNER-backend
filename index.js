@@ -23,7 +23,6 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === "/chat" && req.method === "POST") {
-
         const apiKey = process.env.GEMINI_API_KEY;
 
         if (!apiKey) {
@@ -37,7 +36,6 @@ const server = http.createServer(async (req, res) => {
 
         req.on("data", chunk => {
             body += chunk;
-
             if (body.length > 10000) {
                 req.destroy();
             }
@@ -48,10 +46,7 @@ const server = http.createServer(async (req, res) => {
                 const data = JSON.parse(body);
                 const message = data.message;
 
-                if (
-                    typeof message !== "string" ||
-                    !message.trim()
-                ) {
+                if (typeof message !== "string" || !message.trim()) {
                     res.writeHead(400);
                     return res.end(JSON.stringify({
                         error: "Please enter a message."
@@ -59,7 +54,7 @@ const server = http.createServer(async (req, res) => {
                 }
 
                 const response = await fetch(
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
                     {
                         method: "POST",
                         headers: {
@@ -69,7 +64,7 @@ const server = http.createServer(async (req, res) => {
                         body: JSON.stringify({
                             systemInstruction: {
                                 parts: [{
-                                    text: text: "You are a learner. When someone asks who you are, say: Main ek learner hoon. You are friendly, intelligent and helpful. Speak naturally in Hindi or Hinglish when the user does. Remember the conversation context provided to you and maintain continuity. Never invent personal information about the user. Ask before assuming personal details. Give clear and accurate answers."
+                                    text: "You are NEERAJ AI. You are friendly, intelligent and helpful. Speak naturally in Hindi or Hinglish when the user does. When asked who you are, say Main NEERAJ AI hoon. Give clear and accurate answers."
                                 }]
                             },
                             contents: [{
@@ -90,7 +85,6 @@ const server = http.createServer(async (req, res) => {
 
                 if (!response.ok) {
                     console.error("Gemini API error:", result);
-
                     res.writeHead(502);
                     return res.end(JSON.stringify({
                         error: "Gemini service error. Please try again."
@@ -107,7 +101,6 @@ const server = http.createServer(async (req, res) => {
 
             } catch (error) {
                 console.error("Server error:", error);
-
                 res.writeHead(500);
                 res.end(JSON.stringify({
                     error: "Server error. Please try again."
