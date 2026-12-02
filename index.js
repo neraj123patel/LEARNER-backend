@@ -12,7 +12,7 @@ const server = http.createServer(async (req, res) => {
         return res.end();
     }
 
-    const url = new URL(req.url, `http://${req.headers.host}`);
+    const url = new URL(req.url, "http://localhost");
 
     if (url.pathname === "/" && req.method === "GET") {
         return res.end(JSON.stringify({
@@ -59,8 +59,7 @@ const server = http.createServer(async (req, res) => {
 
                 for (let attempt = 1; attempt <= 3; attempt++) {
                     response = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-    {
+                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
                         {
                             method: "POST",
                             headers: {
@@ -91,6 +90,8 @@ const server = http.createServer(async (req, res) => {
 
                     if (response.ok) break;
 
+                    console.error("Gemini API error:", result);
+
                     if (
                         response.status !== 503 &&
                         response.status !== 429 &&
@@ -105,10 +106,9 @@ const server = http.createServer(async (req, res) => {
                 }
 
                 if (!response.ok) {
-                    console.error("Gemini API error:", result);
                     res.writeHead(502);
                     return res.end(JSON.stringify({
-                        error: "NEERAJ AI is busy. Please try again shortly."
+                        error: "Gemini API error. Please try again."
                     }));
                 }
 
@@ -122,6 +122,7 @@ const server = http.createServer(async (req, res) => {
 
             } catch (error) {
                 console.error("Server error:", error);
+
                 res.writeHead(500);
                 return res.end(JSON.stringify({
                     error: "Server error. Please try again."
