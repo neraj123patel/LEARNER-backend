@@ -36,6 +36,7 @@ const server = http.createServer(async (req, res) => {
 
         req.on("data", chunk => {
             body += chunk;
+
             if (body.length > 10000) {
                 req.destroy();
             }
@@ -53,64 +54,90 @@ const server = http.createServer(async (req, res) => {
                     }));
                 }
 
-                
-let response;
-let result;
+                let response;
+                let result;
 
-for (let attempt = 1; attempt <= 3; attempt++) {
-    response = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "x-goog-api-key": apiKey
-            },
-            body: JSON.stringify({
-                systemInstruction: {
-                    parts: [{
-                        text: "You are NEERAJ AI. You are friendly, intelligent and helpful. Speak naturally in Hindi or Hinglish when the user does. When asked who you are, say Main NEERAJ AI hoon. Give clear and accurate answers."
-                    }]
-                },
-                contents: [{
-                    role: "user",
-                    parts: [{
-                        text: message.trim().slice(0, 3000)
-                    }]
-                }],
-                generationConfig: {
-                    temperature: 0.8,
-                    maxOutputTokens: 1000
+                for (let attempt = 1; attempt <= 3; attempt++) {
+                    response = await fetch(
+                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+                        {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "x-goog-api-key": apiKey
+                            },
+                            body: JSON.stringify({
+                                systemInstruction: {
+                                    parts: [{
+                                        text: "You are NEERAJ AI. You are friendly, intelligent and helpful. Speak naturally in Hindi or Hinglish when the user does. When asked who you are, say Main NEERAJ AI hoon. Give clear and accurate answers."
+                                    }]
+                                },
+                                contents: [{
+                                    role: "user",
+                                    parts: [{
+                                        text: message.trim().slice(0, 3000)
+                                    }]
+                                }],
+                                generationConfig: {
+                                    temperature: 0.8,
+                                    maxOutputTokens: 1000
+                                }
+                            })
+                        }
+                    );
+
+                    result = await response.json();
+
+                    if (response.ok) break;
+
+                    if (
+                        response.status !== 503 &&
+                        response.status !== 429 &&
+                        response.status !== 500
+                    ) break;
+
+                    if (attempt < 3) {
+                        await new Promise(resolve =>
+                            setTimeout(resolve, attempt * 3000)
+                        );
+                    }
                 }
-            })
-        }
-    );
 
-    result = await response.json();
+                if (!response.ok) {
+                    console.error("Gemini API error:", result);
+                    res.writeHead(502);
+                    return res.end(JSON.stringify({
+                        error: "NEERAJ AI is busy. Please try again shortly."
+                    }));
+                }
 
-    if (response.ok) break;
+                const reply = result.candidates?.[0]?.content?.parts
+                    ?.map(part => part.text || "")
+                    .join("\n");
 
-    if (
-        response.status !== 503 &&
-        response.status !== 429 &&
-        response.status !== 500
-    ) break;
+                return res.end(JSON.stringify({
+                    reply: reply || "I could not generate a response."
+                }));
 
-    if (attempt < 3) {
-        await new Promise(resolve =>
-            setTimeout(resolve, attempt * 3000)
-        );
+            } catch (error) {
+                console.error("Server error:", error);
+                res.writeHead(500);
+                return res.end(JSON.stringify({
+                    error: "Server error. Please try again."
+                }));
+            }
+        });
+
+        return;
     }
-}
 
-if (!response.ok) {
-    console.error("Gemini API error:", result);
-    res.writeHead(502);
+    res.writeHead(404);
     return res.end(JSON.stringify({
-        error: "NEERAJ AI is busy. Please try again shortly."
+        error: "Not found"
     }));
-}
+});
 
+const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, "0.0.0.0", () => {
     console.log("NEERAJ AI Started!");
