@@ -16,9 +16,9 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/" && req.method === "GET") {
         return res.end(JSON.stringify({
-            name: "NEERAJ AI",
+            name: "LEARNER",
             status: "online",
-            message: "NEERAJ AI is ready!"
+            message: "LEARNER is ready!"
         }));
     }
 
@@ -69,7 +69,7 @@ const server = http.createServer(async (req, res) => {
                             body: JSON.stringify({
                                 systemInstruction: {
                                     parts: [{
-                                        text: "You are NEERAJ AI. You are friendly, intelligent and helpful. Speak naturally in Hindi or Hinglish when the user does. When asked who you are, say Main NEERAJ AI hoon. Give clear and accurate answers."
+                                        text: "You are LEARNER. You are friendly, intelligent and helpful. Speak naturally in Hindi or Hinglish when the user does. When asked who you are, say Main NEERAJ AI hoon. Give clear and accurate answers."
                                     }]
                                 },
                                 contents: [{
@@ -142,5 +142,5 @@ const server = http.createServer(async (req, res) => {
 const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, "0.0.0.0", () => {
-    console.log("NEERAJ AI Started!");
+    console.log("LEARNER Started!");
 });
