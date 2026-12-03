@@ -1,7 +1,7 @@
 {
-  "name": "neeraj-ai-backend",
+  "name": "learner-backend",
   "version": "1.0.0",
-  "description": "NEERAJ AI chatbot backend",
+  "description": "learner chatbot backend",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
