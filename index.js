@@ -5,7 +5,7 @@ const server = http.createServer(async (req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
 
     if (req.method === "OPTIONS") {
         res.writeHead(204);
@@ -23,6 +23,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === "/chat" && req.method === "POST") {
+
         const apiKey = process.env.GEMINI_API_KEY;
 
         if (!apiKey) {
@@ -37,7 +38,11 @@ const server = http.createServer(async (req, res) => {
         req.on("data", chunk => {
             body += chunk;
 
-            if (body.length > 10000) {
+            if (body.length > 50000) {
+                res.writeHead(413);
+                res.end(JSON.stringify({
+                    error: "Message is too large."
+                }));
                 req.destroy();
             }
         });
@@ -47,17 +52,58 @@ const server = http.createServer(async (req, res) => {
                 const data = JSON.parse(body);
                 const message = data.message;
 
-                if (typeof message !== "string" || !message.trim()) {
+                if (
+                    typeof message !== "string" ||
+                    !message.trim()
+                ) {
                     res.writeHead(400);
                     return res.end(JSON.stringify({
                         error: "Please enter a message."
                     }));
                 }
 
+                // Previous conversation memory
+                const history = Array.isArray(data.history)
+                    ? data.history.slice(-20)
+                    : [];
+
+                const contents = [];
+
+                for (const item of history) {
+
+                    if (
+                        !item ||
+                        !["user", "assistant"].includes(item.role) ||
+                        typeof item.text !== "string"
+                    ) {
+                        continue;
+                    }
+
+                    const text = item.text.trim().slice(0, 3000);
+
+                    if (!text) continue;
+
+                    contents.push({
+                        role: item.role === "assistant"
+                            ? "model"
+                            : "user",
+                        parts: [{ text }]
+                    });
+                }
+
+                // Current message
+                contents.push({
+                    role: "user",
+                    parts: [{
+                        text: message.trim().slice(0, 3000)
+                    }]
+                });
+
                 let response;
                 let result;
 
                 for (let attempt = 1; attempt <= 3; attempt++) {
+
                     response = await fetch(
                         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
                         {
@@ -69,18 +115,19 @@ const server = http.createServer(async (req, res) => {
                             body: JSON.stringify({
                                 systemInstruction: {
                                     parts: [{
-                                        text: "You are LEARNER. You are friendly, intelligent and helpful. Speak naturally in Hindi or Hinglish when the user does. When asked who you are, say i am a learner, created by Neeraj. Give clear and accurate answers."
+                                        text:
+                                            "You are LEARNER, an intelligent and friendly AI assistant created by Neeraj. " +
+                                            "Remember and use the conversation context provided in the messages. " +
+                                            "Answer naturally in Hindi or Hinglish when the user uses Hindi or Hinglish. " +
+                                            "You can also answer in English and other languages. " +
+                                            "Give accurate, clear and helpful answers. " +
+                                            "When asked who you are, say: I am LEARNER, created by Neeraj."
                                     }]
                                 },
-                                contents: [{
-                                    role: "user",
-                                    parts: [{
-                                        text: message.trim().slice(0, 3000)
-                                    }]
-                                }],
+                                contents: contents,
                                 generationConfig: {
-                                    temperature: 0.8,
-                                    maxOutputTokens: 1000
+                                    temperature: 0.7,
+                                    maxOutputTokens: 1200
                                 }
                             })
                         }
@@ -121,6 +168,7 @@ const server = http.createServer(async (req, res) => {
                 }));
 
             } catch (error) {
+
                 console.error("Server error:", error);
 
                 res.writeHead(500);
@@ -142,5 +190,5 @@ const server = http.createServer(async (req, res) => {
 const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, "0.0.0.0", () => {
-    console.log("LEARNER Started!");
+    console.log("LEARNER V2 Started!");
 });
