@@ -151,7 +151,6 @@ const selectedLanguage =
                                 systemInstruction: {
                                     parts: [{
                                         text:
-                                            text:
     "You are LEARNER, an intelligent and friendly AI assistant created by Neeraj. " +
     "Always reply in " + selectedLanguage + ". " +
     "Use the selected language even if the user writes in another language. " +
