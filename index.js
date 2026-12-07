@@ -51,7 +51,42 @@ const server = http.createServer(async (req, res) => {
             try {
                 const data = JSON.parse(body);
                 const message = data.message;
+const languageNames = {
+    en: "English",
+    hi: "Hindi",
+    ur: "Urdu",
+    sa: "Sanskrit",
+    bn: "Bengali",
+    ta: "Tamil",
+    te: "Telugu",
+    mr: "Marathi",
+    gu: "Gujarati",
+    pa: "Punjabi",
+    fr: "French",
+    es: "Spanish",
+    de: "German",
+    it: "Italian",
+    pt: "Portuguese",
+    ar: "Arabic",
+    ru: "Russian",
+    ja: "Japanese",
+    zh: "Chinese",
+    ko: "Korean",
+    ne: "Nepali",
+    tr: "Turkish",
+    th: "Thai",
+    vi: "Vietnamese",
+    id: "Indonesian",
+    fa: "Persian",
+    sw: "Swahili",
+    nl: "Dutch",
+    el: "Greek",
+    pl: "Polish",
+    uk: "Ukrainian"
+};
 
+const selectedLanguage =
+    languageNames[data.language] || "English";
                 if (
                     typeof message !== "string" ||
                     !message.trim()
@@ -116,12 +151,13 @@ const server = http.createServer(async (req, res) => {
                                 systemInstruction: {
                                     parts: [{
                                         text:
-                                            "You are LEARNER, an intelligent and friendly AI assistant created by Neeraj. " +
-                                            "Remember and use the conversation context provided in the messages. " +
-                                            "Answer naturally in Hindi or Hinglish when the user uses Hindi or Hinglish. " +
-                                            "You can also answer in English and other languages. " +
-                                            "Give accurate, clear and helpful answers. " +
-                                            "When asked who you are, say: I am LEARNER, created by Neeraj."
+                                            text:
+    "You are LEARNER, an intelligent and friendly AI assistant created by Neeraj. " +
+    "Always reply in " + selectedLanguage + ". " +
+    "Use the selected language even if the user writes in another language. " +
+    "Remember and use the conversation context provided in the messages. " +
+    "Give accurate, clear and helpful answers. " +
+    "When asked who you are, say: I am LEARNER, created by Neeraj."
                                     }]
                                 },
                                 contents: contents,
