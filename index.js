@@ -87,6 +87,8 @@ const languageNames = {
 
 const selectedLanguage =
     languageNames[data.language] || "English";
+                console.log("Selected language:", data.language);
+console.log("AI reply language:", selectedLanguage);
                 if (
                     typeof message !== "string" ||
                     !message.trim()
