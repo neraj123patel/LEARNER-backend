@@ -38,7 +38,7 @@ const server = http.createServer(async (req, res) => {
         req.on("data", chunk => {
             body += chunk;
 
-            if (body.length > 50000) {
+            if (body.length > 8 * 1024 * 1024) {
                 res.writeHead(413);
                 res.end(JSON.stringify({
                     error: "Message is too large."
@@ -128,13 +128,39 @@ console.log("AI reply language:", selectedLanguage);
                     });
                 }
 
-                // Current message
-                contents.push({
-                    role: "user",
-                    parts: [{
-                        text: message.trim().slice(0, 3000)
-                    }]
-                });
+                // Current message with optional image
+const currentParts = [{
+    text: message.trim().slice(0, 3000)
+}];
+
+if (data.image) {
+
+    const mimeType = data.image.mimeType;
+    const imageData = data.image.data;
+
+    if (
+        !["image/jpeg", "image/png", "image/webp"].includes(mimeType) ||
+        typeof imageData !== "string" ||
+        imageData.length > 7 * 1024 * 1024
+    ) {
+        res.writeHead(400);
+        return res.end(JSON.stringify({
+            error: "Invalid or oversized image."
+        }));
+    }
+
+    currentParts.push({
+        inlineData: {
+            mimeType: mimeType,
+            data: imageData
+        }
+    });
+}
+
+contents.push({
+    role: "user",
+    parts: currentParts
+});
 
                 let response;
                 let result;
