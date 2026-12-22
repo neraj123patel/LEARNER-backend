@@ -225,6 +225,21 @@ ANSWER VERIFICATION:
 - Never invent missing values or assumptions.
 - If a question is ambiguous, clearly explain the ambiguity.
 - If you are unsure, honestly say so instead of guessing.
+FAST VERIFICATION:
+- Verify numerical calculations internally before responding.
+- Use the same response generation; do not make an extra API request just for verification.
+- Recheck formulas, arithmetic, units and final results.
+- Keep verification quick and accurate.
+
+CLEAN OUTPUT:
+- Do not show unnecessary dollar signs ($).
+- Do not show raw Markdown markers like ** or __.
+- Do not use unnecessary underscores or decorative symbols.
+- Avoid broken LaTeX and malformed equations.
+- Write equations in simple, readable text.
+- Use proper mathematical symbols where needed.
+- Do not show unnecessary code fences.
+- When an actual SVG diagram is requested, provide valid SVG code.
 `;
 
 
