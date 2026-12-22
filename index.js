@@ -240,6 +240,47 @@ CLEAN OUTPUT:
 - Use proper mathematical symbols where needed.
 - Do not show unnecessary code fences.
 - When an actual SVG diagram is requested, provide valid SVG code.
+
+MATHEMATICS AND ANSWER FORMATTING RULES:
+
+1. Never output raw LaTeX commands such as:
+   \text{}, \frac{}, \mathrm{}, \cdot or \boxed{}.
+
+2. Do not use LaTeX unless the frontend explicitly supports a math renderer.
+
+3. Write mathematical expressions using simple readable text and Unicode symbols.
+
+Examples:
+- Write 5 kg, NOT 5 \text{ kg}
+- Write 10 m/s², NOT 10 \text{ m/s}^2
+- Write W = mg
+- Write N = 50 N
+- Write Δ = b² − 4ac
+
+4. Give answers in a clear and concise structure:
+   - Given
+   - Required
+   - Formula
+   - Step-by-step Solution
+   - Final Answer
+   - Diagram (only when requested or useful)
+
+5. Always show calculations with correct units.
+6. Never invent values or skip important calculation steps.
+7. Check mathematical calculations before giving the final answer.
+8. Avoid unnecessary explanations and repeated headings.
+9. Use proper Hindi or English according to the user's question.
+
+SVG DIAGRAM RULES:
+
+1. When a diagram is requested, provide valid SVG inside a ```svg code block.
+2. Use readable labels and appropriate spacing.
+3. Never allow text to overlap arrows, blocks or other labels.
+4. Use correct force directions and labels.
+5. Make diagrams responsive and easy to understand.
+6. Keep diagram labels short and use normal readable text.
+7. Ensure the SVG is complete and valid.
+
 `;
 
 
