@@ -407,6 +407,117 @@ async function askGemini(contents, apiKey) {
     throw lastError || new Error("AI service is temporarily unavailable.");
 }
 
+function addPhysicsDiagram(reply, message) {
+    const text = String(message || "").toLowerCase();
+
+    const asksForDiagram =
+        /svg|fbd|free body diagram|diagram|आरेख|चित्र/.test(text);
+
+    const isHorizontalBlock =
+        /block|ब्लॉक/.test(text) &&
+        /horizontal|क्षैतिज|surface|सतह/.test(text);
+
+    if (!asksForDiagram || !isHorizontalBlock) {
+        return reply;
+    }
+
+    // Avoid adding a duplicate diagram
+    if (/<svg\b/i.test(reply)) {
+        return reply;
+    }
+
+    const getNumber = (regex, fallback) => {
+        const match = text.match(regex);
+        return match ? Number(match[1]) : fallback;
+    };
+
+    const mass = getNumber(
+        /(\d+(?:\.\d+)?)\s*(?:kg|किलो)/i, 5
+    );
+
+    const force = getNumber(
+        /(\d+(?:\.\d+)?)\s*n\b/i, 20
+    );
+
+    const mu = getNumber(
+        /(?:coefficient|mu|μ|friction)\s*(?:of\s*)?(?:kinetic\s*)?(?:=|:)?\s*(0?\.\d+)/i,
+        0.2
+    );
+
+    const gravity = getNumber(
+        /g\s*=\s*(\d+(?:\.\d+)?)/i, 10
+    );
+
+    const normal = mass * gravity;
+    const friction = mu * normal;
+    const net = force - friction;
+    const acceleration = net / mass;
+
+    const svg = `
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="520" height="340" viewBox="0 0 520 340">
+
+  <rect width="520" height="340" fill="#ffffff" rx="12"/>
+
+  <text x="260" y="28" text-anchor="middle"
+        font-size="18" font-weight="bold" fill="#111">
+    Free Body Diagram
+  </text>
+
+  <line x1="65" y1="245" x2="455" y2="245"
+        stroke="#333" stroke-width="4"/>
+
+  <rect x="195" y="175" width="130" height="70"
+        fill="#dbeafe" stroke="#1e40af" stroke-width="2"/>
+
+  <text x="260" y="215" text-anchor="middle"
+        font-size="17" fill="#111">
+    ${mass} kg
+  </text>
+
+  <!-- Normal reaction -->
+  <line x1="260" y1="175" x2="260" y2="75"
+        stroke="#16a34a" stroke-width="3"/>
+  <path d="M252 87 L260 73 L268 87"
+        fill="none" stroke="#16a34a" stroke-width="3"/>
+  <text x="275" y="90" font-size="15" fill="#15803d">
+    N = ${normal} N
+  </text>
+
+  <!-- Weight -->
+  <line x1="260" y1="245" x2="260" y2="310"
+        stroke="#dc2626" stroke-width="3"/>
+  <path d="M252 298 L260 312 L268 298"
+        fill="none" stroke="#dc2626" stroke-width="3"/>
+  <text x="275" y="305" font-size="14" fill="#dc2626">
+    W = ${normal} N
+  </text>
+
+  <!-- Applied force -->
+  <line x1="325" y1="195" x2="440" y2="195"
+        stroke="#2563eb" stroke-width="3"/>
+  <path d="M428 187 L442 195 L428 203"
+        fill="none" stroke="#2563eb" stroke-width="3"/>
+  <text x="380" y="180" text-anchor="middle"
+        font-size="14" fill="#2563eb">
+    F = ${force} N
+  </text>
+
+  <!-- Friction -->
+  <line x1="195" y1="225" x2="80" y2="225"
+        stroke="#ea580c" stroke-width="3"/>
+  <path d="M92 217 L78 225 L92 233"
+        fill="none" stroke="#ea580c" stroke-width="3"/>
+  <text x="135" y="210" text-anchor="middle"
+        font-size="14" fill="#ea580c">
+    f = ${friction} N
+  </text>
+
+</svg>`;
+
+    return reply + "\n\n" + svg;
+}
+
 // ======================================
 // CREATE SERVER
 // ======================================
@@ -517,11 +628,12 @@ const server = http.createServer(async (req, res) => {
                     error: "LEARNER could not generate an answer. Please try again."
                 });
             }
+const finalReply = addPhysicsDiagram(reply, message);
 
-            return sendJSON(res, 200, {
-                reply,
-                model: result.modelVersion || MODEL
-            });
+return sendJSON(res, 200, {
+    reply: finalReply,
+    model: result.modelVersion || MODEL
+});
 
         } catch (error) {
             console.error(
