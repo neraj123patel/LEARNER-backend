@@ -379,11 +379,11 @@ async function askGemini(contents, apiKey) {
                         parts: [{ text: SYSTEM_PROMPT }]
                     },
                     contents,
-                    generationConfig: {
-                        temperature: 0.35,
-                        maxOutputTokens: 6000,
-                        topP: 0.9
-                    }
+                  generationConfig: {
+    temperature: 0.2,
+    maxOutputTokens: 8000,
+    topP: 0.85
+}
                 }),
                 signal: AbortSignal.timeout(60000)
             });
