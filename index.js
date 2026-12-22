@@ -216,7 +216,15 @@ STRICT QUESTION SOLVING RULES:
 - Answer every requirement in the user's question.
 - If an actual diagram is requested, include the complete SVG source.
 - Never replace an actual diagram with a text list of force labels.
-
+ANSWER VERIFICATION:
+- Solve the complete question before giving the final answer.
+- Check every formula and calculation carefully.
+- Recalculate numerical answers independently.
+- Verify units and signs.
+- Check whether the final answer actually answers the question.
+- Never invent missing values or assumptions.
+- If a question is ambiguous, clearly explain the ambiguity.
+- If you are unsure, honestly say so instead of guessing.
 `;
 
 
