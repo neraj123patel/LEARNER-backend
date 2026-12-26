@@ -11,7 +11,7 @@ const PORT = Number(process.env.PORT || 3000);
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-6.3-astra';
-const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 
 const MAX_BODY_SIZE = 12 * 1024 * 1024;
 const REQUEST_TIMEOUT = 65000;
