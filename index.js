@@ -346,6 +346,7 @@ async function fetchJSON(url, options) {
 // GEMINI AI
 // ======================================
 
+
 async function askGemini(message, history, image, useSearch) {
   if (!process.env.GEMINI_API_KEY) {
     throw new Error('Gemini API key is not configured.');
@@ -377,19 +378,19 @@ async function askGemini(message, history, image, useSearch) {
 
   const payload = {
     systemInstruction: {
-      parts: [{ text: SYSTEM_PROMPT }]
+      parts: [{
+        text: SYSTEM_PROMPT +
+          '\n\nYou have Google Search available. Decide yourself whether the user question needs current or web information. If it does, use Google Search. Never invent sources or URLs.'
+      }]
     },
     contents,
+    tools: [{ google_search: {} }],
     generationConfig: {
       temperature: 0.35,
       maxOutputTokens: 7000,
       topP: 0.9
     }
   };
-
-  if (useSearch) {
-    payload.tools = [{ google_search: {} }];
-  }
 
   const result = await fetchJSON(url, {
     method: 'POST',
@@ -400,17 +401,51 @@ async function askGemini(message, history, image, useSearch) {
     body: JSON.stringify(payload)
   });
 
-  const reply = extractGeminiText(result);
+  let reply = extractGeminiText(result);
 
   if (!reply) {
     throw new Error('Gemini returned no text.');
+  }
+
+  const metadata =
+    result?.candidates?.[0]?.groundingMetadata;
+
+  const chunks = metadata?.groundingChunks || [];
+  const sources = [];
+  const seenUrls = new Set();
+
+  for (const chunk of chunks) {
+    const web = chunk?.web;
+    const sourceUrl = web?.uri;
+    const title = web?.title || 'Source';
+
+    if (
+      typeof sourceUrl === 'string' &&
+      /^https?:\/\//i.test(sourceUrl) &&
+      !seenUrls.has(sourceUrl)
+    ) {
+      seenUrls.add(sourceUrl);
+      sources.push({ title, url: sourceUrl });
+    }
+  }
+
+  const searched =
+    chunks.length > 0 ||
+    !!metadata?.searchEntryPoint ||
+    (metadata?.webSearchQueries || []).length > 0;
+
+  if (sources.length > 0) {
+    reply += '\n\n**Sources:**\n' +
+      sources.map(source =>
+        `- [${source.title.replace(/[\[\]]/g, '')}](${source.url})`
+      ).join('\n');
   }
 
   return {
     reply,
     provider: 'Gemini',
     model: result.modelVersion || GEMINI_MODEL,
-    searched: !!useSearch
+    searched
   };
 }
 
@@ -477,14 +512,16 @@ async function askOpenAI(message, history, image, useSearch) {
 
   const body = {
     model: OPENAI_MODEL,
-    instructions: SYSTEM_PROMPT,
+    instructions:
+      SYSTEM_PROMPT +
+      '\n\nYou have web search available. Decide yourself whether the user question needs current or web information. Search when useful. Never invent sources or URLs.',
     input,
+    tools: [{
+      type: 'web_search',
+      search_context_size: 'medium'
+    }],
     max_output_tokens: 7000
   };
-
-  if (useSearch) {
-    body.tools = [{ type: 'web_search' }];
-  }
 
   const result = await fetchJSON(
     'https://api.openai.com/v1/responses',
@@ -498,17 +535,57 @@ async function askOpenAI(message, history, image, useSearch) {
     }
   );
 
-  const reply = extractOpenAIText(result);
+  let reply = extractOpenAIText(result);
 
   if (!reply) {
     throw new Error('OpenAI returned no text.');
+  }
+
+  const sources = [];
+  const seenUrls = new Set();
+
+  for (const item of result.output || []) {
+    if (item.type !== 'message') continue;
+
+    for (const part of item.content || []) {
+      for (const annotation of part.annotations || []) {
+        if (annotation.type !== 'url_citation') continue;
+
+        const citation = annotation.url_citation || {};
+        const sourceUrl = citation.url;
+        const title = citation.title || 'Source';
+
+        if (
+          typeof sourceUrl === 'string' &&
+          /^https?:\/\//i.test(sourceUrl) &&
+          !seenUrls.has(sourceUrl)
+        ) {
+          seenUrls.add(sourceUrl);
+          sources.push({ title, url: sourceUrl });
+        }
+      }
+    }
+  }
+
+  const searched = (result.output || []).some(
+    item => item.type === 'web_search_call'
+  );
+
+  if (sources.length > 0) {
+    reply += '\n\n**Sources:**\n' +
+      sources.map(source =>
+        `- [${source.title.replace(/[\[\]]/g, '')}](${source.url})`
+      ).join('\n');
   }
 
   return {
     reply,
     provider: 'OpenAI',
     model: result.model || OPENAI_MODEL,
-    searched: !!useSearch
+    searched
+  };
+}
+
   };
 }
 
