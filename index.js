@@ -586,9 +586,6 @@ async function askOpenAI(message, history, image, useSearch) {
   };
 }
 
-  };
-}
-
 // ======================================
 // GROQ AI
 // ======================================
