@@ -704,9 +704,7 @@ function getCooldownMs(error) {
       Number(retry[3] || 0)
     ) * 1000;
 
-    if (ms > 0) {
-      return Math.min(ms, 6 * 60 * 60 * 1000);
-    }
+    if (ms > 0) return Math.min(ms, 6 * 60 * 60 * 1000);
   }
 
   if (/quota|rate.?limit|too many requests|resource_exhausted|429/.test(message)) {
@@ -724,6 +722,25 @@ function getCooldownMs(error) {
   return 5 * 60 * 1000;
 }
 
+function providerIsCoolingDown(name) {
+  const until = providerCooldowns.get(name) || 0;
+
+  if (Date.now() >= until) {
+    providerCooldowns.delete(name);
+    return false;
+  }
+
+  return true;
+}
+
+function setProviderCooldown(name, error) {
+  const until = Date.now() + getCooldownMs(error);
+  providerCooldowns.set(name, until);
+
+  console.warn(
+    `${name} is cooling down until ${new Date(until).toISOString()}`
+  );
+}
 // ======================================
 // PROVIDER FALLBACK
 // Gemini -> Groq primary -> Groq fallback -> OpenAI
