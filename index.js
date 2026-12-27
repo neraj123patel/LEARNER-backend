@@ -198,9 +198,10 @@ function isSimpleGreeting(text) {
 
 function needsWebSearch(text) {
   const value = String(text || '');
-  return /\\b(latest|today|tonight|yesterday|tomorrow|current|currently|recent|breaking|live|news|price today|2026|2027|this week|this month|new update|updated|announcement|result declared|exam date|admit card|answer key|cut.?off|weather|stock price|exchange rate|who won|score|schedule|deadline|search|google|internet|web|source|sources|verify|fact check)\\b/i.test(value)
+
+  return /\b(latest|today|tonight|yesterday|tomorrow|current|currently|recent|breaking|live|news|price today|2026|2027|this week|this month|new update|updated|announcement|result declared|exam date|admit card|answer key|cut.?off|weather|stock price|exchange rate|who won|score|schedule|deadline|search|google|internet|web|source|sources|verify|fact check)\b/i.test(value)
     || /(आज|अभी|ताज़ा|ताजा|लेटेस्ट|हाल ही|वर्तमान|नया अपडेट|आज का|कल का|मौसम|भाव क्या|कब जारी|खोजो|सर्च करो|इंटरनेट पर|वेब पर|ऑनलाइन ढूंढो|तथ्य जांच)/i.test(value)
-    || /\\b(aaj|abhi|taaza|taza|latest batao|search karo|google karo|internet par|web par|online dhundo|khabar|khabrein|samachar|source do|verify karo)\\b/i.test(value);
+    || /\b(aaj|abhi|taaza|taza|latest batao|search karo|google karo|internet par|web par|online dhundo|khabar|khabrein|samachar|source do|verify karo)\b/i.test(value);
 }
 
 // ======================================
@@ -689,11 +690,8 @@ For ordinary questions, answer normally without searching.`
 // ======================================
 // PROVIDER COOLDOWN HELPERS
 // ======================================
-
 function getCooldownMs(error) {
-  const message = String(error?.message || '').toLowerCase();
-  const retry = message.match(/try again in\\s*(?:(\\d+)h)?\\s*(?:(\\d+)m)?\\s*(?:(\\d+(?:\\.\\d+)?)s)?/i);
-
+const retry = message.match(/try again in\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?/i);
   if (retry) {
     const ms = (
       Number(retry[1] || 0) * 3600 +
@@ -706,7 +704,7 @@ function getCooldownMs(error) {
 
   if (/quota|rate.?limit|too many requests|resource_exhausted|429/.test(message)) return 15 * 60 * 1000;
   if (/billing|no credits|insufficient_quota|payment required/.test(message)) return 6 * 60 * 60 * 1000;
-  if (/timeout|timed out|fetch failed| 5\\d\\d|temporarily unavailable/.test(message)) return 60 * 1000;
+  if (/timeout|timed out|fetch failed| 5\d\d|temporarily unavailable/.test(message)) return 60 * 1000;
 
   return 5 * 60 * 1000;
 }
