@@ -796,7 +796,10 @@ async function generateAnswer(message, history, image, useSearch) {
       errors.push(`${provider.name}: ${message}`);
       setProviderCooldown(provider.name, error);
 
-      console.error(`${provider.name} provider failed:`, message);
+  console.error(
+  `${provider.name} provider failed:`,
+  error.stack || error.message
+);
     }
   }
 
