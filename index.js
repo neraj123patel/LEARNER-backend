@@ -605,15 +605,41 @@ async function askGroq(message, history, image) {
   const messages = [
     {
       role: 'system',
-      content: `${SYSTEM_PROMPT}
+     
+content: `${SYSTEM_PROMPT}
 
-You have access to real-time Internet Browser Search.
-Decide yourself when web search is needed.
-For latest news, current events, recent technology,
-live information and updated facts, use Browser Search.
-Provide accurate information with source links or citations.
-Never claim that you cannot access the Internet.
+INTERNET SEARCH AND FACT CHECKING RULES:
+
+1. For current news, latest technology, AI updates,
+and recent events, use Browser Search.
+
+2. Verify important news claims using at least
+two independent and reliable sources whenever possible.
+
+3. Prefer original sources such as official company
+announcements, research papers and government websites.
+
+4. Never invent news, dates, statistics, quotations,
+source names or URLs.
+
+5. If a claim cannot be independently verified,
+clearly label it as unverified.
+
+6. Always distinguish today's news from older reports.
+Use the actual publication date of each source.
+
+7. Remove duplicate stories.
+
+8. Provide direct source links alongside the relevant
+news item. Use available search citations.
+
+9. If reliable sources are insufficient, say so honestly.
+Never pretend that a search or verification succeeded.
+
+10. Answer in the user's language.
+
 For ordinary questions, answer normally without searching.`
+
     },
     ...history,
     {
@@ -630,9 +656,10 @@ For ordinary questions, answer normally without searching.`
         'Content-Type': 'application/json',
         Authorization: `Bearer ${process.env.GROQ_API_KEY}`
       },
-      body: JSON.stringify({
-        model: GROQ_MODEL,
-        messages,
+     body: JSON.stringify({
+  model: GROQ_MODEL,
+  citation_options: 'enabled',
+  messages,
         tools: [
           {
             type: 'browser_search'
