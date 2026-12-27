@@ -903,11 +903,11 @@ const server = http.createServer(async (req, res) => {
       });
 
     } catch (error) {
-      console.error(
-        'LEARNER server error:',
-        error.message,
-        error.providerErrors || ''
-      );
+     console.error(
+  'LEARNER server error:',
+  error.stack || error.message,
+  error.providerErrors || ''
+);
 
       const status =
         error.statusCode === 413 ? 413 :
