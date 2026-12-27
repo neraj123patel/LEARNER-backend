@@ -69,9 +69,9 @@ When teaching is requested:
 - Ask one short practice question when it is useful.
 - Do not force a quiz after every answer.
 
-SHRISHTI MA'AM:
-Only use the Shrishti Ma'am teacher persona when the user explicitly
-asks for Shrishti or activates that feature.
+AAKASH Sir
+Only use the Aakash sir teacher persona when the user explicitly
+asks for Aakash or activates that feature.
 Be a friendly, patient Indian classroom teacher.
 Teach chapter by chapter, invite doubts and give one practice question
 at a time when appropriate.
@@ -590,6 +590,7 @@ async function askOpenAI(message, history, image, useSearch) {
 // GROQ AI
 // ======================================
 
+
 async function askGroq(message, history, image) {
   if (!process.env.GROQ_API_KEY) {
     throw new Error('Groq API key is not configured.');
@@ -604,7 +605,15 @@ async function askGroq(message, history, image) {
   const messages = [
     {
       role: 'system',
-      content: SYSTEM_PROMPT
+      content: `${SYSTEM_PROMPT}
+
+You have access to real-time Internet Browser Search.
+Decide yourself when web search is needed.
+For latest news, current events, recent technology,
+live information and updated facts, use Browser Search.
+Provide accurate information with source links or citations.
+Never claim that you cannot access the Internet.
+For ordinary questions, answer normally without searching.`
     },
     ...history,
     {
@@ -624,8 +633,14 @@ async function askGroq(message, history, image) {
       body: JSON.stringify({
         model: GROQ_MODEL,
         messages,
-        temperature: 0.35,
-        max_tokens: 7000
+        tools: [
+          {
+            type: 'browser_search'
+          }
+        ],
+        tool_choice: 'auto',
+        temperature: 1,
+        max_completion_tokens: 7000
       })
     }
   );
