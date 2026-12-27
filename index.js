@@ -694,82 +694,77 @@ body: JSON.stringify({
 // Gemini -> OpenAI -> Groq
 // ======================================
 
+
 async function generateAnswer(message, history, image, useSearch) {
-  const providers = [
-    ['Gemini', () => askGemini(message, history, image, useSearch)],
-    ['OpenAI', () => askOpenAI(message, history, image, useSearch)],
-    ['Groq', () => askGroq(message, history, image)]
-  ];
+  const providers = [];
+
+  // FREE PROVIDER 1: Gemini
+  if (process.env.GEMINI_API_KEY) {
+    providers.push({
+      name: 'Gemini',
+      call: () => askGemini(message, history, image, useSearch)
+    });
+  }
+
+  // FREE PROVIDER 2: Groq (text only)
+  // Image questions are automatically skipped.
+  if (process.env.GROQ_API_KEY && !image) {
+    providers.push({
+      name: 'Groq',
+      call: () => askGroq(message, history, image)
+    });
+  }
+
+  // PAID BACKUP: OpenAI
+  if (process.env.OPENAI_API_KEY) {
+    providers.push({
+      name: 'OpenAI',
+      call: () => askOpenAI(message, history, image, useSearch)
+    });
+  }
 
   const errors = [];
 
-  for (const [name, call] of providers) {
+  if (providers.length === 0) {
+    throw new Error(
+      'No AI provider API key is configured.'
+    );
+  }
+
+  for (const provider of providers) {
     try {
-      return await call();
+      console.log(`Trying AI provider: ${provider.name}`);
+
+      const result = await provider.call();
+
+      if (!result || !result.reply || !result.reply.trim()) {
+        throw new Error('Provider returned an empty answer.');
+      }
+
+      console.log(`AI answer received from: ${provider.name}`);
+
+      return result;
+
     } catch (error) {
-      errors.push(`${name}: ${error.message}`);
+      const message = error?.message || 'Unknown provider error';
+
+      errors.push(`${provider.name}: ${message}`);
+
       console.error(
-        `${name} provider failed:`,
-        error.message
+        `${provider.name} provider failed:`,
+        message
       );
     }
   }
 
   const error = new Error(
-    'All configured AI providers are temporarily unavailable.'
+    'All available AI providers are currently unavailable. Please try again later.'
   );
 
   error.providerErrors = errors;
+
   throw error;
 }
-
-// ======================================
-// HTTP SERVER
-// ======================================
-
-const server = http.createServer(async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader(
-    'Access-Control-Allow-Methods',
-    'GET, POST, OPTIONS'
-  );
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'Content-Type'
-  );
-
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204);
-    return res.end();
-  }
-
-  const url = new URL(req.url, 'http://localhost');
-
-  // ----------------------------------
-  // HOME / STATUS
-  // ----------------------------------
-
-  if (url.pathname === '/' && req.method === 'GET') {
-    return sendJSON(res, 200, {
-      name: 'LEARNER AI',
-      status: 'online',
-      message: 'LEARNER is ready!',
-
-      providers: {
-        gemini: !!process.env.GEMINI_API_KEY,
-        openai: !!process.env.OPENAI_API_KEY,
-        groq: !!process.env.GROQ_API_KEY
-      },
-
-      supabaseConfigured: !!(
-        process.env.SUPABASE_URL &&
-        process.env.SUPABASE_SECRET_KEY
-      ),
-
-      note:
-        'Supabase credentials detected; database storage is not enabled until a table/schema is configured.'
-    });
-  }
 
   // ----------------------------------
   // CHAT
