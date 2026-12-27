@@ -691,7 +691,12 @@ For ordinary questions, answer normally without searching.`
 // PROVIDER COOLDOWN HELPERS
 // ======================================
 function getCooldownMs(error) {
-const retry = message.match(/try again in\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?/i);
+  const message = String(error?.message || '').toLowerCase();
+
+  const retry = message.match(
+    /try again in\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?/i
+  );
+
   if (retry) {
     const ms = (
       Number(retry[1] || 0) * 3600 +
@@ -699,34 +704,24 @@ const retry = message.match(/try again in\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(
       Number(retry[3] || 0)
     ) * 1000;
 
-    if (ms > 0) return Math.min(ms, 6 * 60 * 60 * 1000);
+    if (ms > 0) {
+      return Math.min(ms, 6 * 60 * 60 * 1000);
+    }
   }
 
-  if (/quota|rate.?limit|too many requests|resource_exhausted|429/.test(message)) return 15 * 60 * 1000;
-  if (/billing|no credits|insufficient_quota|payment required/.test(message)) return 6 * 60 * 60 * 1000;
-  if (/timeout|timed out|fetch failed| 5\d\d|temporarily unavailable/.test(message)) return 60 * 1000;
+  if (/quota|rate.?limit|too many requests|resource_exhausted|429/.test(message)) {
+    return 15 * 60 * 1000;
+  }
+
+  if (/billing|no credits|insufficient_quota|payment required/.test(message)) {
+    return 6 * 60 * 60 * 1000;
+  }
+
+  if (/timeout|timed out|fetch failed| 5\d\d|temporarily unavailable/.test(message)) {
+    return 60 * 1000;
+  }
 
   return 5 * 60 * 1000;
-}
-
-function providerIsCoolingDown(name) {
-  const until = providerCooldowns.get(name) || 0;
-
-  if (Date.now() >= until) {
-    providerCooldowns.delete(name);
-    return false;
-  }
-
-  return true;
-}
-
-function setProviderCooldown(name, error) {
-  const until = Date.now() + getCooldownMs(error);
-  providerCooldowns.set(name, until);
-
-  console.warn(
-    `${name} is cooling down until ${new Date(until).toISOString()}`
-  );
 }
 
 // ======================================
