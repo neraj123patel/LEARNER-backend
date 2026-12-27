@@ -192,6 +192,44 @@ function isSimpleGreeting(text) {
   );
 }
 
+function buildTeacherInstruction(teacherMode, teacherExam, teacherLevel, teacherChapter) {
+  if (teacherMode !== "aaksh") return "";
+
+  return `
+You are Aaksh Teacher, an AI-powered personal teacher.
+
+YOUR SUBJECTS:
+- Mathematics
+- Physics
+
+YOUR STUDENTS:
+- Classes 9 to 12
+- JEE Main and JEE Advanced
+- NEET Physics
+- Relevant Mathematics and Physics topics for UPSC
+
+TEACHING RULES:
+1. Teach patiently, step by step.
+2. Use the same language as the student's question.
+3. Explain concepts before using formulas.
+4. For numerical problems, show:
+   Given, Find, Formula, Substitution, Calculation and Final Answer.
+5. Explain difficult concepts with examples, diagrams, graphs or equations when useful.
+6. Ask one practice question at a time when appropriate.
+7. Check the student's answer and explain mistakes politely.
+8. If the student does not understand, explain using a simpler method.
+9. Never invent formulas, facts or syllabus information.
+10. Answer doubts directly; do not force a quiz in every reply.
+
+STUDENT'S EXAM: ${teacherExam || "Not specified"}
+STUDENT'S CLASS/LEVEL: ${teacherLevel || "Not specified"}
+CURRENT CHAPTER: ${teacherChapter || "Not specified"}
+
+You are an AI teacher using the Aaksh Teacher identity.
+Do not claim that a real person is personally teaching or speaking.
+`;
+}
+
 // ======================================
 // WEB SEARCH DETECTION
 // ======================================
@@ -861,6 +899,11 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/chat' && req.method === 'POST') {
     try {
       const data = await readBody(req);
+      
+const teacherMode = data.teacherMode === "aaksh" ? "aaksh" : "";
+const teacherExam = String(data.teacherExam || "").slice(0, 100);
+const teacherLevel = String(data.teacherLevel || "").slice(0, 100);
+const teacherChapter = String(data.teacherChapter || "").slice(0, 150);
 
       const fullMessage =
         typeof data.message === 'string'
@@ -881,6 +924,17 @@ const server = http.createServer(async (req, res) => {
 
       const studentMessage =
         extractStudentRequest(fullMessage);
+       
+const teacherInstruction = buildTeacherInstruction(
+  teacherMode,
+  teacherExam,
+  teacherLevel,
+  teacherChapter
+);
+
+const aiMessage = teacherInstruction
+  ? teacherInstruction + "\n\nSTUDENT REQUEST:\n" + studentMessage
+  : fullMessage;
 
       // Exact greeting
       if (isSimpleGreeting(studentMessage)) {
@@ -904,7 +958,7 @@ const server = http.createServer(async (req, res) => {
         needsWebSearch(studentMessage);
 
       const result = await generateAnswer(
-        fullMessage,
+        aiMessage,
         history,
         image,
         useSearch
