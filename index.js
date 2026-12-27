@@ -1,4 +1,3 @@
-
 const http = require('http');
 
 // ======================================
@@ -12,6 +11,10 @@ const PORT = Number(process.env.PORT || 3000);
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-6.3-astra';
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
+const GROQ_FALLBACK_MODEL = process.env.GROQ_FALLBACK_MODEL || 'openai/gpt-oss-20b';
+const MAX_HISTORY_MESSAGES = 8;
+const MAX_HISTORY_CHARS = 1800;
+const providerCooldowns = new Map();
 
 const MAX_BODY_SIZE = 12 * 1024 * 1024;
 const REQUEST_TIMEOUT = 65000;
@@ -25,8 +28,8 @@ You are LEARNER AI, an intelligent, friendly, general-purpose AI assistant.
 
 IDENTITY:
 - Your name is LEARNER AI.
-- Creator: Neeraj.
-- Co-Creator: Ansh.
+- Creator: Neeraj patel.
+- Co-Creator: Anshsen.
 - If asked who created LEARNER AI, answer accurately.
 - Never claim to be ChatGPT, Gemini, OpenAI, or Groq.
 
@@ -183,7 +186,6 @@ function extractStudentRequest(message) {
       : message
   ).trim();
 }
-
 function isSimpleGreeting(text) {
   return /^(?:hi|hello|hey)[!.\s,]*$/i.test(
     String(text || '').trim()
@@ -195,8 +197,10 @@ function isSimpleGreeting(text) {
 // ======================================
 
 function needsWebSearch(text) {
-  return /\b(latest|today|tonight|yesterday|tomorrow|current|currently|recent|breaking|live|news|price today|2026|2027|this week|this month|new update|updated|announcement|result declared|exam date|admit card|answer key|cut.?off|weather|stock price|exchange rate|who won|score|schedule|deadline)\b/i.test(text || '')
-    || /(आज|अभी|ताज़ा|ताजा|लेटेस्ट|हाल ही|वर्तमान|नया अपडेट|आज का|कल का|मौसम|भाव क्या|कब जारी)/i.test(text || '');
+  const value = String(text || '');
+  return /\\b(latest|today|tonight|yesterday|tomorrow|current|currently|recent|breaking|live|news|price today|2026|2027|this week|this month|new update|updated|announcement|result declared|exam date|admit card|answer key|cut.?off|weather|stock price|exchange rate|who won|score|schedule|deadline|search|google|internet|web|source|sources|verify|fact check)\\b/i.test(value)
+    || /(आज|अभी|ताज़ा|ताजा|लेटेस्ट|हाल ही|वर्तमान|नया अपडेट|आज का|कल का|मौसम|भाव क्या|कब जारी|खोजो|सर्च करो|इंटरनेट पर|वेब पर|ऑनलाइन ढूंढो|तथ्य जांच)/i.test(value)
+    || /\\b(aaj|abhi|taaza|taza|latest batao|search karo|google karo|internet par|web par|online dhundo|khabar|khabrein|samachar|source do|verify karo)\\b/i.test(value);
 }
 
 // ======================================
@@ -208,7 +212,7 @@ function cleanHistory(history, currentMessage) {
 
   const out = [];
 
-  for (const item of history.slice(-20)) {
+  for (const item of history.slice(-MAX_HISTORY_MESSAGES)) {
     if (
       !item ||
       !['user', 'assistant', 'model'].includes(item.role) ||
@@ -217,7 +221,7 @@ function cleanHistory(history, currentMessage) {
       continue;
     }
 
-    const text = item.text.trim().slice(0, 5000);
+    const text = item.text.trim().slice(0, MAX_HISTORY_CHARS);
 
     if (
       !text ||
@@ -236,7 +240,7 @@ function cleanHistory(history, currentMessage) {
     }
   }
 
-  return out.slice(-16);
+  return out.slice(-MAX_HISTORY_MESSAGES);
 }
 
 // ======================================
@@ -346,7 +350,6 @@ async function fetchJSON(url, options) {
 // GEMINI AI
 // ======================================
 
-
 async function askGemini(message, history, image, useSearch) {
   if (!process.env.GEMINI_API_KEY) {
     throw new Error('Gemini API key is not configured.');
@@ -372,8 +375,7 @@ async function askGemini(message, history, image, useSearch) {
     role: 'user',
     parts
   });
-
-  const url =
+    const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
 
   const payload = {
@@ -585,13 +587,11 @@ async function askOpenAI(message, history, image, useSearch) {
     searched
   };
 }
-
 // ======================================
 // GROQ AI
 // ======================================
 
-
-async function askGroq(message, history, image) {
+async function askGroq(message, history, image, model = GROQ_MODEL, useSearch = false) {
   if (!process.env.GROQ_API_KEY) {
     throw new Error('Groq API key is not configured.');
   }
@@ -605,8 +605,7 @@ async function askGroq(message, history, image) {
   const messages = [
     {
       role: 'system',
-     
-content: `${SYSTEM_PROMPT}
+      content: `${SYSTEM_PROMPT}
 
 INTERNET SEARCH AND FACT CHECKING RULES:
 
@@ -639,7 +638,6 @@ Never pretend that a search or verification succeeded.
 10. Answer in the user's language.
 
 For ordinary questions, answer normally without searching.`
-
     },
     ...history,
     {
@@ -656,21 +654,20 @@ For ordinary questions, answer normally without searching.`
         'Content-Type': 'application/json',
         Authorization: `Bearer ${process.env.GROQ_API_KEY}`
       },
-    
-body: JSON.stringify({
-  model: GROQ_MODEL,
-  messages,
-  tools: [
-    {
-      type: 'browser_search'
-    }
-  ],
-  tool_choice: needsWebSearch(message) ? 'required' : 'auto',
-  reasoning_effort: 'low',
-  temperature: 1,
-  max_completion_tokens: 2048
-})
 
+      body: JSON.stringify({
+        model,
+        messages,
+        tools: [
+          {
+            type: 'browser_search'
+          }
+        ],
+        tool_choice: useSearch ? 'required' : 'auto',
+        reasoning_effort: 'low',
+        temperature: 1,
+        max_completion_tokens: 2048
+      })
     }
   );
 
@@ -684,21 +681,64 @@ body: JSON.stringify({
   return {
     reply,
     provider: 'Groq',
-    model: result.model || GROQ_MODEL,
-    searched: false
+    model: result.model || model,
+    searched: !!useSearch
   };
 }
 
 // ======================================
-// PROVIDER FALLBACK
-// Gemini -> OpenAI -> Groq
+// PROVIDER COOLDOWN HELPERS
 // ======================================
 
+function getCooldownMs(error) {
+  const message = String(error?.message || '').toLowerCase();
+  const retry = message.match(/try again in\\s*(?:(\\d+)h)?\\s*(?:(\\d+)m)?\\s*(?:(\\d+(?:\\.\\d+)?)s)?/i);
+
+  if (retry) {
+    const ms = (
+      Number(retry[1] || 0) * 3600 +
+      Number(retry[2] || 0) * 60 +
+      Number(retry[3] || 0)
+    ) * 1000;
+
+    if (ms > 0) return Math.min(ms, 6 * 60 * 60 * 1000);
+  }
+
+  if (/quota|rate.?limit|too many requests|resource_exhausted|429/.test(message)) return 15 * 60 * 1000;
+  if (/billing|no credits|insufficient_quota|payment required/.test(message)) return 6 * 60 * 60 * 1000;
+  if (/timeout|timed out|fetch failed| 5\\d\\d|temporarily unavailable/.test(message)) return 60 * 1000;
+
+  return 5 * 60 * 1000;
+}
+
+function providerIsCoolingDown(name) {
+  const until = providerCooldowns.get(name) || 0;
+
+  if (Date.now() >= until) {
+    providerCooldowns.delete(name);
+    return false;
+  }
+
+  return true;
+}
+
+function setProviderCooldown(name, error) {
+  const until = Date.now() + getCooldownMs(error);
+  providerCooldowns.set(name, until);
+
+  console.warn(
+    `${name} is cooling down until ${new Date(until).toISOString()}`
+  );
+}
+
+// ======================================
+// PROVIDER FALLBACK
+// Gemini -> Groq primary -> Groq fallback -> OpenAI
+// ======================================
 
 async function generateAnswer(message, history, image, useSearch) {
   const providers = [];
 
-  // FREE PROVIDER 1: Gemini
   if (process.env.GEMINI_API_KEY) {
     providers.push({
       name: 'Gemini',
@@ -706,16 +746,20 @@ async function generateAnswer(message, history, image, useSearch) {
     });
   }
 
-  // FREE PROVIDER 2: Groq (text only)
-  // Image questions are automatically skipped.
   if (process.env.GROQ_API_KEY && !image) {
     providers.push({
-      name: 'Groq',
-      call: () => askGroq(message, history, image)
+      name: `Groq (${GROQ_MODEL})`,
+      call: () => askGroq(message, history, image, GROQ_MODEL, useSearch)
     });
+
+    if (GROQ_FALLBACK_MODEL && GROQ_FALLBACK_MODEL !== GROQ_MODEL) {
+      providers.push({
+        name: `Groq (${GROQ_FALLBACK_MODEL})`,
+        call: () => askGroq(message, history, image, GROQ_FALLBACK_MODEL, useSearch)
+      });
+    }
   }
 
-  // PAID BACKUP: OpenAI
   if (process.env.OPENAI_API_KEY) {
     providers.push({
       name: 'OpenAI',
@@ -725,13 +769,17 @@ async function generateAnswer(message, history, image, useSearch) {
 
   const errors = [];
 
-  if (providers.length === 0) {
-    throw new Error(
-      'No AI provider API key is configured.'
-    );
+  if (!providers.length) {
+    throw new Error('No AI provider API key is configured.');
   }
 
   for (const provider of providers) {
+    if (providerIsCoolingDown(provider.name)) {
+      errors.push(`${provider.name}: skipped during cooldown`);
+      console.log(`Skipping ${provider.name}: provider is cooling down`);
+      continue;
+    }
+
     try {
       console.log(`Trying AI provider: ${provider.name}`);
 
@@ -742,18 +790,15 @@ async function generateAnswer(message, history, image, useSearch) {
       }
 
       console.log(`AI answer received from: ${provider.name}`);
-
       return result;
 
     } catch (error) {
       const message = error?.message || 'Unknown provider error';
 
       errors.push(`${provider.name}: ${message}`);
+      setProviderCooldown(provider.name, error);
 
-      console.error(
-        `${provider.name} provider failed:`,
-        message
-      );
+      console.error(`${provider.name} provider failed:`, message);
     }
   }
 
@@ -762,16 +807,16 @@ async function generateAnswer(message, history, image, useSearch) {
   );
 
   error.providerErrors = errors;
-
   throw error;
 }
-
 const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
+
   res.setHeader(
     'Access-Control-Allow-Methods',
     'GET, POST, OPTIONS'
   );
+
   res.setHeader(
     'Access-Control-Allow-Headers',
     'Content-Type'
@@ -783,6 +828,18 @@ const server = http.createServer(async (req, res) => {
   }
 
   const url = new URL(req.url, 'http://localhost');
+
+  // ----------------------------------
+  // HEALTH CHECK
+  // ----------------------------------
+
+  if (url.pathname === '/' && req.method === 'GET') {
+    return sendJSON(res, 200, {
+      name: 'LEARNER',
+      status: 'online',
+      message: 'LEARNER is ready!'
+    });
+  }
 
   // ----------------------------------
   // CHAT
