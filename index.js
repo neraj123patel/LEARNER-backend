@@ -656,18 +656,21 @@ For ordinary questions, answer normally without searching.`
         'Content-Type': 'application/json',
         Authorization: `Bearer ${process.env.GROQ_API_KEY}`
       },
-     body: JSON.stringify({
+    
+body: JSON.stringify({
   model: GROQ_MODEL,
   messages,
-        tools: [
-          {
-            type: 'browser_search'
-          }
-        ],
-        tool_choice: 'auto',
-        temperature: 1,
-        max_completion_tokens: 7000
-      })
+  tools: [
+    {
+      type: 'browser_search'
+    }
+  ],
+  tool_choice: needsWebSearch(message) ? 'required' : 'auto',
+  reasoning_effort: 'low',
+  temperature: 1,
+  max_completion_tokens: 2048
+})
+
     }
   );
 
