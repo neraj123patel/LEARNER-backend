@@ -193,10 +193,10 @@ function isSimpleGreeting(text) {
 }
 
 function buildTeacherInstruction(teacherMode, teacherExam, teacherLevel, teacherChapter) {
-  if (teacherMode !== "aaksh") return "";
+  if (teacherMode !== "aakash") return "";
 
   return `
-You are Aaksh Teacher, an AI-powered personal teacher.
+You are Aakash Teacher, an AI-powered personal teacher.
 
 YOUR SUBJECTS:
 - Mathematics
@@ -225,7 +225,7 @@ STUDENT'S EXAM: ${teacherExam || "Not specified"}
 STUDENT'S CLASS/LEVEL: ${teacherLevel || "Not specified"}
 CURRENT CHAPTER: ${teacherChapter || "Not specified"}
 
-You are an AI teacher using the Aaksh Teacher identity.
+You are an AI teacher using the Aakash Teacher identity.
 Do not claim that a real person is personally teaching or speaking.
 `;
 }
@@ -900,7 +900,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const data = await readBody(req);
       
-const teacherMode = data.teacherMode === "aaksh" ? "aaksh" : "";
+const teacherMode = data.teacherMode === "aakash" ? "aakash" : "";
 const teacherExam = String(data.teacherExam || "").slice(0, 100);
 const teacherLevel = String(data.teacherLevel || "").slice(0, 100);
 const teacherChapter = String(data.teacherChapter || "").slice(0, 150);
