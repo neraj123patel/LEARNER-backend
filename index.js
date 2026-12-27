@@ -658,7 +658,6 @@ For ordinary questions, answer normally without searching.`
       },
      body: JSON.stringify({
   model: GROQ_MODEL,
-  citation_options: 'enabled',
   messages,
         tools: [
           {
