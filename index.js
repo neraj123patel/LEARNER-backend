@@ -697,7 +697,19 @@ For questions requiring current information, be honest.
 
   const responseMessage =
     result?.choices?.[0]?.message;
+if (useSearch) {
+  console.log(
+    '========== GROQ SEARCH RAW DATA =========='
+  );
 
+  console.log(
+    JSON.stringify(result, null, 2)
+  );
+
+  console.log(
+    '========== END GROQ SEARCH DATA =========='
+  );
+}
   let reply = responseMessage?.content?.trim();
 
   if (!reply) {
