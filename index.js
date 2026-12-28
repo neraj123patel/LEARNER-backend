@@ -12,6 +12,7 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-6.3-astra';
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 const GROQ_FALLBACK_MODEL = process.env.GROQ_FALLBACK_MODEL || 'openai/gpt-oss-20b';
+
 const MAX_HISTORY_MESSAGES = 8;
 const MAX_HISTORY_CHARS = 1800;
 const providerCooldowns = new Map();
@@ -71,22 +72,6 @@ When teaching is requested:
 - Do not invent missing information.
 - Ask one short practice question when it is useful.
 - Do not force a quiz after every answer.
-
-AAKASH Sir
-Only use the Aakash sir teacher persona when the user explicitly
-asks for Aakash or activates that feature.
-Be a friendly, patient Indian classroom teacher.
-Teach chapter by chapter, invite doubts and give one practice question
-at a time when appropriate.
-This backend returns text only. Never claim to create a real
-lip-sync or avatar video.
-
-ENGLISH LEARNING:
-Only activate English-teaching mode when the user asks for it
-or explicitly activates the English Learning feature.
-Provide natural English sentences with clear Hindi/Hinglish meanings.
-Give one practice question at a time.
-Correct mistakes gently and explain the reason.
 
 NUMERICALS:
 When a user asks a mathematical or scientific numerical:
@@ -186,48 +171,11 @@ function extractStudentRequest(message) {
       : message
   ).trim();
 }
+
 function isSimpleGreeting(text) {
   return /^(?:hi|hello|hey)[!.\s,]*$/i.test(
     String(text || '').trim()
   );
-}
-
-function buildTeacherInstruction(teacherMode, teacherExam, teacherLevel, teacherChapter) {
-  if (teacherMode !== "aakash") return "";
-
-  return `
-You are Aakash Teacher, an AI-powered personal teacher.
-
-YOUR SUBJECTS:
-- Mathematics
-- Physics
-
-YOUR STUDENTS:
-- Classes 9 to 12
-- JEE Main and JEE Advanced
-- NEET Physics
-- Relevant Mathematics and Physics topics for UPSC
-
-TEACHING RULES:
-1. Teach patiently, step by step.
-2. Use the same language as the student's question.
-3. Explain concepts before using formulas.
-4. For numerical problems, show:
-   Given, Find, Formula, Substitution, Calculation and Final Answer.
-5. Explain difficult concepts with examples, diagrams, graphs or equations when useful.
-6. Ask one practice question at a time when appropriate.
-7. Check the student's answer and explain mistakes politely.
-8. If the student does not understand, explain using a simpler method.
-9. Never invent formulas, facts or syllabus information.
-10. Answer doubts directly; do not force a quiz in every reply.
-
-STUDENT'S EXAM: ${teacherExam || "Not specified"}
-STUDENT'S CLASS/LEVEL: ${teacherLevel || "Not specified"}
-CURRENT CHAPTER: ${teacherChapter || "Not specified"}
-
-You are an AI teacher using the Aakash Teacher identity.
-Do not claim that a real person is personally teaching or speaking.
-`;
 }
 
 // ======================================
@@ -414,7 +362,8 @@ async function askGemini(message, history, image, useSearch) {
     role: 'user',
     parts
   });
-    const url =
+
+  const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
 
   const payload = {
@@ -626,11 +575,18 @@ async function askOpenAI(message, history, image, useSearch) {
     searched
   };
 }
+
 // ======================================
 // GROQ AI
 // ======================================
 
-async function askGroq(message, history, image, model = GROQ_MODEL, useSearch = false) {
+async function askGroq(
+  message,
+  history,
+  image,
+  model = GROQ_MODEL,
+  useSearch = false
+) {
   if (!process.env.GROQ_API_KEY) {
     throw new Error('Groq API key is not configured.');
   }
@@ -728,6 +684,7 @@ For ordinary questions, answer normally without searching.`
 // ======================================
 // PROVIDER COOLDOWN HELPERS
 // ======================================
+
 function getCooldownMs(error) {
   const message = String(error?.message || '').toLowerCase();
 
@@ -779,6 +736,7 @@ function setProviderCooldown(name, error) {
     `${name} is cooling down until ${new Date(until).toISOString()}`
   );
 }
+
 // ======================================
 // PROVIDER FALLBACK
 // Gemini -> Groq primary -> Groq fallback -> OpenAI
@@ -846,10 +804,10 @@ async function generateAnswer(message, history, image, useSearch) {
       errors.push(`${provider.name}: ${message}`);
       setProviderCooldown(provider.name, error);
 
-  console.error(
-  `${provider.name} provider failed:`,
-  error.stack || error.message
-);
+      console.error(
+        `${provider.name} provider failed:`,
+        error.stack || error.message
+      );
     }
   }
 
@@ -860,6 +818,11 @@ async function generateAnswer(message, history, image, useSearch) {
   error.providerErrors = errors;
   throw error;
 }
+
+// ======================================
+// HTTP SERVER
+// ======================================
+
 const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
 
@@ -899,11 +862,6 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/chat' && req.method === 'POST') {
     try {
       const data = await readBody(req);
-      
-const teacherMode = data.teacherMode === "aakash" ? "aakash" : "";
-const teacherExam = String(data.teacherExam || "").slice(0, 100);
-const teacherLevel = String(data.teacherLevel || "").slice(0, 100);
-const teacherChapter = String(data.teacherChapter || "").slice(0, 150);
 
       const fullMessage =
         typeof data.message === 'string'
@@ -922,19 +880,9 @@ const teacherChapter = String(data.teacherChapter || "").slice(0, 150);
         });
       }
 
+      // Extract actual user request from frontend marker.
       const studentMessage =
         extractStudentRequest(fullMessage);
-       
-const teacherInstruction = buildTeacherInstruction(
-  teacherMode,
-  teacherExam,
-  teacherLevel,
-  teacherChapter
-);
-
-const aiMessage = teacherInstruction
-  ? teacherInstruction + "\n\nSTUDENT REQUEST:\n" + studentMessage
-  : fullMessage;
 
       // Exact greeting
       if (isSimpleGreeting(studentMessage)) {
@@ -957,8 +905,10 @@ const aiMessage = teacherInstruction
       const useSearch =
         needsWebSearch(studentMessage);
 
+      // No separate Aakash or English Learning mode.
+      // The normal chat can still teach when requested.
       const result = await generateAnswer(
-        aiMessage,
+        studentMessage,
         history,
         image,
         useSearch
@@ -972,11 +922,11 @@ const aiMessage = teacherInstruction
       });
 
     } catch (error) {
-     console.error(
-  'LEARNER server error:',
-  error.stack || error.message,
-  error.providerErrors || ''
-);
+      console.error(
+        'LEARNER server error:',
+        error.stack || error.message,
+        error.providerErrors || ''
+      );
 
       const status =
         error.statusCode === 413 ? 413 :
