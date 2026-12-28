@@ -1,3 +1,4 @@
+
 const http = require('http');
 
 // ======================================
@@ -578,14 +579,16 @@ async function askOpenAI(message, history, image, useSearch) {
 
 // ======================================
 // GROQ AI
+// IMPORTANT: No browser_search tool here.
+// Groq tool_choice error has been removed.
+// Groq is used for normal text responses.
 // ======================================
 
 async function askGroq(
   message,
   history,
   image,
-  model = GROQ_MODEL,
-  useSearch = false
+  model = GROQ_MODEL
 ) {
   if (!process.env.GROQ_API_KEY) {
     throw new Error('Groq API key is not configured.');
@@ -600,39 +603,8 @@ async function askGroq(
   const messages = [
     {
       role: 'system',
-      content: `${SYSTEM_PROMPT}
-
-INTERNET SEARCH AND FACT CHECKING RULES:
-
-1. For current news, latest technology, AI updates,
-and recent events, use Browser Search.
-
-2. Verify important news claims using at least
-two independent and reliable sources whenever possible.
-
-3. Prefer original sources such as official company
-announcements, research papers and government websites.
-
-4. Never invent news, dates, statistics, quotations,
-source names or URLs.
-
-5. If a claim cannot be independently verified,
-clearly label it as unverified.
-
-6. Always distinguish today's news from older reports.
-Use the actual publication date of each source.
-
-7. Remove duplicate stories.
-
-8. Provide direct source links alongside the relevant
-news item. Use available search citations.
-
-9. If reliable sources are insufficient, say so honestly.
-Never pretend that a search or verification succeeded.
-
-10. Answer in the user's language.
-
-For ordinary questions, answer normally without searching.`
+      content: SYSTEM_PROMPT +
+        '\n\nYou do not have live web search in this request. Never claim that you searched the internet. For questions requiring current information, be honest about this limitation.'
     },
     ...history,
     {
@@ -653,12 +625,6 @@ For ordinary questions, answer normally without searching.`
       body: JSON.stringify({
         model,
         messages,
-        tools: [
-          {
-            type: 'browser_search'
-          }
-        ],
-        tool_choice: useSearch ? 'required' : 'auto',
         reasoning_effort: 'low',
         temperature: 1,
         max_completion_tokens: 2048
@@ -677,7 +643,7 @@ For ordinary questions, answer normally without searching.`
     reply,
     provider: 'Groq',
     model: result.model || model,
-    searched: !!useSearch
+    searched: false
   };
 }
 
@@ -687,6 +653,7 @@ For ordinary questions, answer normally without searching.`
 
 function getCooldownMs(error) {
   const message = String(error?.message || '').toLowerCase();
+  const status = Number(error?.statusCode || 0);
 
   const retry = message.match(
     /try again in\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?/i
@@ -702,19 +669,31 @@ function getCooldownMs(error) {
     if (ms > 0) return Math.min(ms, 6 * 60 * 60 * 1000);
   }
 
-  if (/quota|rate.?limit|too many requests|resource_exhausted|429/.test(message)) {
-    return 15 * 60 * 1000;
-  }
-
-  if (/billing|no credits|insufficient_quota|payment required/.test(message)) {
+  if (
+    /billing|no credits|insufficient_quota|payment required/.test(message)
+  ) {
     return 6 * 60 * 60 * 1000;
   }
 
-  if (/timeout|timed out|fetch failed| 5\d\d|temporarily unavailable/.test(message)) {
+  if (
+    /quota|rate.?limit|too many requests|resource_exhausted|429/.test(message) ||
+    status === 429
+  ) {
+    return 2 * 60 * 1000;
+  }
+
+  if (status === 401 || status === 403 || status === 404) {
+    return 10 * 60 * 1000;
+  }
+
+  if (
+    /timeout|timed out|fetch failed|temporarily unavailable/.test(message) ||
+    status >= 500
+  ) {
     return 60 * 1000;
   }
 
-  return 5 * 60 * 1000;
+  return 60 * 1000;
 }
 
 function providerIsCoolingDown(name) {
@@ -739,7 +718,15 @@ function setProviderCooldown(name, error) {
 
 // ======================================
 // PROVIDER FALLBACK
+//
+// Normal question:
 // Gemini -> Groq primary -> Groq fallback -> OpenAI
+//
+// Live search question:
+// Gemini -> OpenAI
+//
+// Image question:
+// Gemini -> OpenAI
 // ======================================
 
 async function generateAnswer(message, history, image, useSearch) {
@@ -752,16 +739,32 @@ async function generateAnswer(message, history, image, useSearch) {
     });
   }
 
-  if (process.env.GROQ_API_KEY && !image) {
+  // Groq is only used for normal text questions.
+  // It is intentionally skipped for web-search questions
+  // because the previous browser_search configuration
+  // caused tool_choice errors.
+  if (
+    process.env.GROQ_API_KEY &&
+    !image &&
+    !useSearch
+  ) {
     providers.push({
       name: `Groq (${GROQ_MODEL})`,
-      call: () => askGroq(message, history, image, GROQ_MODEL, useSearch)
+      call: () => askGroq(message, history, image, GROQ_MODEL)
     });
 
-    if (GROQ_FALLBACK_MODEL && GROQ_FALLBACK_MODEL !== GROQ_MODEL) {
+    if (
+      GROQ_FALLBACK_MODEL &&
+      GROQ_FALLBACK_MODEL !== GROQ_MODEL
+    ) {
       providers.push({
         name: `Groq (${GROQ_FALLBACK_MODEL})`,
-        call: () => askGroq(message, history, image, GROQ_FALLBACK_MODEL, useSearch)
+        call: () => askGroq(
+          message,
+          history,
+          image,
+          GROQ_FALLBACK_MODEL
+        )
       });
     }
   }
@@ -791,17 +794,27 @@ async function generateAnswer(message, history, image, useSearch) {
 
       const result = await provider.call();
 
-      if (!result || !result.reply || !result.reply.trim()) {
+      if (
+        !result ||
+        typeof result.reply !== 'string' ||
+        !result.reply.trim()
+      ) {
         throw new Error('Provider returned an empty answer.');
       }
 
+      // Successful provider: clear its old cooldown.
+      providerCooldowns.delete(provider.name);
+
       console.log(`AI answer received from: ${provider.name}`);
+
       return result;
 
     } catch (error) {
-      const message = error?.message || 'Unknown provider error';
+      const errorMessage =
+        error?.message || 'Unknown provider error';
 
-      errors.push(`${provider.name}: ${message}`);
+      errors.push(`${provider.name}: ${errorMessage}`);
+
       setProviderCooldown(provider.name, error);
 
       console.error(
@@ -880,7 +893,6 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      // Extract actual user request from frontend marker.
       const studentMessage =
         extractStudentRequest(fullMessage);
 
@@ -905,8 +917,6 @@ const server = http.createServer(async (req, res) => {
       const useSearch =
         needsWebSearch(studentMessage);
 
-      // No separate Aakash or English Learning mode.
-      // The normal chat can still teach when requested.
       const result = await generateAnswer(
         studentMessage,
         history,
