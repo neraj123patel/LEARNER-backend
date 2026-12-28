@@ -604,6 +604,7 @@ async function askOpenAI(message, history, image, useSearch) {
 // ======================================
 
 
+
 async function askGroq(
   message,
   history,
@@ -640,14 +641,17 @@ async function askGroq(
           ? `
 
 LIVE WEB SEARCH IS REQUIRED:
-- You MUST search the internet using browser_search.
-- Never answer a latest-news question from memory alone.
+- You MUST use browser_search.
+- Never answer latest-news questions from memory alone.
 - Prefer recent and reliable sources.
-- Include the date of important news when available.
-- Summarize the actual information found.
-- Preserve source citations returned by the search system.
-- If sources disagree, explain the difference.
-- Never invent URLs, sources or facts.
+- Explain each news headline in 2-3 simple sentences.
+- Mention the publication date when available.
+- Use the user's language and script.
+- Do not use a large table for news.
+- Do not output internal citation markers such as 【1†L7-L16】.
+- Do not invent sources, URLs, dates or facts.
+- Actual source links will be added by the backend.
+- Never fabricate an article URL.
 `
           : `
 
@@ -691,11 +695,71 @@ For questions requiring current information, be honest.
     }
   );
 
-  const reply =
-    result?.choices?.[0]?.message?.content?.trim();
+  const responseMessage =
+    result?.choices?.[0]?.message;
+
+  let reply = responseMessage?.content?.trim();
 
   if (!reply) {
     throw new Error('Groq returned no text.');
+  }
+
+  // Extract actual URLs returned by Browser Search
+  const executedTools = [
+    ...(Array.isArray(result?.executed_tools)
+      ? result.executed_tools
+      : []),
+    ...(Array.isArray(responseMessage?.executed_tools)
+      ? responseMessage.executed_tools
+      : [])
+  ];
+
+  const sources = [];
+
+  for (const tool of executedTools) {
+    const browserResults = Array.isArray(tool?.browser_results)
+      ? tool.browser_results
+      : [];
+
+    const searchResults = Array.isArray(tool?.search_results?.results)
+      ? tool.search_results.results
+      : [];
+
+    for (const item of [...browserResults, ...searchResults]) {
+      const url = item?.url?.trim();
+      const title = item?.title?.trim();
+
+      if (
+        url &&
+        /^https?:\/\//i.test(url) &&
+        !sources.some(source => source.url === url)
+      ) {
+        sources.push({
+          title: title || 'Original article',
+          url
+        });
+      }
+    }
+  }
+
+  // Remove internal citation markers from displayed answer
+  reply = reply
+    .replace(/【\d+†L\d+(?:-L?\d+)?】/g, '')
+    .replace(/〖\d+†L\d+(?:-L?\d+)?〗/g, '')
+    .trim();
+
+  // Add clickable source links from actual search results
+  if (useSearch) {
+    if (sources.length > 0) {
+      reply += '\n\n### Sources\n';
+
+      sources.slice(0, 8).forEach((source, index) => {
+        reply += `\n${index + 1}. [${source.title}](${source.url})`;
+      });
+    } else {
+      reply +=
+        '\n\n**Sources:** Original article links were not returned by the search provider for this response.';
+    }
   }
 
   return {
@@ -705,6 +769,7 @@ For questions requiring current information, be honest.
     searched: useSearch
   };
 }
+
 
 // ======================================
 // PROVIDER COOLDOWN HELPERS
