@@ -658,7 +658,6 @@ For questions requiring current information, be honest.
     ];
 
     requestBody.tool_choice = 'required';
-    requestBody.citation_options = 'enabled';
   }
 
   const result = await fetchJSON(
