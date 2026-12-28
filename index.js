@@ -4,7 +4,7 @@ const http = require('http');
 // ======================================
 // LEARNER AI BACKEND
 // Gemini + OpenAI + Groq
-// Creator: Neeraj | Co-Creator: Ansh
+// Creator: Neeraj patel | Co-Creator: Anshsen
 // ======================================
 
 const PORT = Number(process.env.PORT || 3000);
