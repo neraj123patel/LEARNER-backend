@@ -584,11 +584,13 @@ async function askOpenAI(message, history, image, useSearch) {
 // Groq is used for normal text responses.
 // ======================================
 
+
 async function askGroq(
   message,
   history,
   image,
-  model = GROQ_MODEL
+  model = GROQ_MODEL,
+  useSearch = false
 ) {
   if (!process.env.GROQ_API_KEY) {
     throw new Error('Groq API key is not configured.');
@@ -600,11 +602,40 @@ async function askGroq(
     );
   }
 
+  const supportedSearchModels = [
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b'
+  ];
+
+  if (useSearch && !supportedSearchModels.includes(model)) {
+    throw new Error(
+      `Browser Search is not supported by ${model}.`
+    );
+  }
+
   const messages = [
     {
       role: 'system',
       content: SYSTEM_PROMPT +
-        '\n\nYou do not have live web search in this request. Never claim that you searched the internet. For questions requiring current information, be honest about this limitation.'
+        (useSearch
+          ? `
+
+LIVE WEB SEARCH IS REQUIRED:
+- You MUST search the internet using browser_search.
+- Never answer a latest-news question from memory alone.
+- Prefer recent and reliable sources.
+- Include the date of important news when available.
+- Summarize the actual information found.
+- Preserve source citations returned by the search system.
+- If sources disagree, explain the difference.
+- Never invent URLs, sources or facts.
+`
+          : `
+
+You do not have live web search in this request.
+Never claim that you searched the internet.
+For questions requiring current information, be honest.
+`)
     },
     ...history,
     {
@@ -612,6 +643,23 @@ async function askGroq(
       content: message
     }
   ];
+
+  const requestBody = {
+    model,
+    messages,
+    temperature: 1,
+    max_completion_tokens: useSearch ? 4096 : 2048,
+    reasoning_effort: 'low'
+  };
+
+  if (useSearch) {
+    requestBody.tools = [
+      { type: 'browser_search' }
+    ];
+
+    requestBody.tool_choice = 'required';
+    requestBody.citation_options = 'enabled';
+  }
 
   const result = await fetchJSON(
     'https://api.groq.com/openai/v1/chat/completions',
@@ -621,14 +669,7 @@ async function askGroq(
         'Content-Type': 'application/json',
         Authorization: `Bearer ${process.env.GROQ_API_KEY}`
       },
-
-      body: JSON.stringify({
-        model,
-        messages,
-        reasoning_effort: 'low',
-        temperature: 1,
-        max_completion_tokens: 2048
-      })
+      body: JSON.stringify(requestBody)
     }
   );
 
@@ -643,7 +684,7 @@ async function askGroq(
     reply,
     provider: 'Groq',
     model: result.model || model,
-    searched: false
+    searched: useSearch
   };
 }
 
@@ -729,63 +770,112 @@ function setProviderCooldown(name, error) {
 // Gemini -> OpenAI
 // ======================================
 
+
 async function generateAnswer(message, history, image, useSearch) {
   const providers = [];
 
   if (process.env.GEMINI_API_KEY) {
     providers.push({
       name: 'Gemini',
-      call: () => askGemini(message, history, image, useSearch)
+      call: () => askGemini(
+        message, history, image, useSearch
+      )
     });
   }
 
-  // Groq is only used for normal text questions.
-  // It is intentionally skipped for web-search questions
-  // because the previous browser_search configuration
-  // caused tool_choice errors.
-  if (
-    process.env.GROQ_API_KEY &&
-    !image &&
-    !useSearch
-  ) {
-    providers.push({
-      name: `Groq (${GROQ_MODEL})`,
-      call: () => askGroq(message, history, image, GROQ_MODEL)
-    });
+  if (process.env.GROQ_API_KEY && !image) {
 
-    if (
-      GROQ_FALLBACK_MODEL &&
-      GROQ_FALLBACK_MODEL !== GROQ_MODEL
-    ) {
+    if (useSearch) {
+      const searchModels = [
+        GROQ_MODEL,
+        GROQ_FALLBACK_MODEL
+      ];
+
+      const addedModels = new Set();
+
+      for (const model of searchModels) {
+        if (
+          !model ||
+          addedModels.has(model) ||
+          ![
+            'openai/gpt-oss-120b',
+            'openai/gpt-oss-20b'
+          ].includes(model)
+        ) {
+          continue;
+        }
+
+        addedModels.add(model);
+
+        providers.push({
+          name: `Groq Search (${model})`,
+          call: () => askGroq(
+            message,
+            history,
+            image,
+            model,
+            true
+          )
+        });
+      }
+
+    } else {
       providers.push({
-        name: `Groq (${GROQ_FALLBACK_MODEL})`,
+        name: `Groq (${GROQ_MODEL})`,
         call: () => askGroq(
           message,
           history,
           image,
-          GROQ_FALLBACK_MODEL
+          GROQ_MODEL,
+          false
         )
       });
+
+      if (
+        GROQ_FALLBACK_MODEL &&
+        GROQ_FALLBACK_MODEL !== GROQ_MODEL
+      ) {
+        providers.push({
+          name: `Groq (${GROQ_FALLBACK_MODEL})`,
+          call: () => askGroq(
+            message,
+            history,
+            image,
+            GROQ_FALLBACK_MODEL,
+            false
+          )
+        });
+      }
     }
   }
 
   if (process.env.OPENAI_API_KEY) {
     providers.push({
       name: 'OpenAI',
-      call: () => askOpenAI(message, history, image, useSearch)
+      call: () => askOpenAI(
+        message, history, image, useSearch
+      )
     });
   }
 
   const errors = [];
 
   if (!providers.length) {
-    throw new Error('No AI provider API key is configured.');
+    throw new Error(
+      'No AI provider API key is configured.'
+    );
   }
 
   for (const provider of providers) {
     if (providerIsCoolingDown(provider.name)) {
-      errors.push(`${provider.name}: skipped during cooldown`);
-      console.log(`Skipping ${provider.name}: provider is cooling down`);
+      errors.push(
+        `${provider.name}: skipped during cooldown`
+      );
+
+      console.log(
+        `Skipping ${provider.name}: provider is cooling down`
+      );
+
       continue;
     }
 
@@ -802,10 +892,17 @@ async function generateAnswer(message, history, image, useSearch) {
         throw new Error('Provider returned an empty answer.');
       }
 
-      // Successful provider: clear its old cooldown.
+      if (useSearch && !result.searched) {
+        throw new Error(
+          'Provider did not confirm live web search.'
+        );
+      }
+
       providerCooldowns.delete(provider.name);
 
-      console.log(`AI answer received from: ${provider.name}`);
+      console.log(
+        `AI answer received from: ${provider.name}`
+      );
 
       return result;
 
@@ -813,7 +910,9 @@ async function generateAnswer(message, history, image, useSearch) {
       const errorMessage =
         error?.message || 'Unknown provider error';
 
-      errors.push(`${provider.name}: ${errorMessage}`);
+      errors.push(
+        `${provider.name}: ${errorMessage}`
+      );
 
       setProviderCooldown(provider.name, error);
 
@@ -829,6 +928,7 @@ async function generateAnswer(message, history, image, useSearch) {
   );
 
   error.providerErrors = errors;
+
   throw error;
 }
 
